@@ -124,6 +124,14 @@ const DefaultFileSystemAccessApiClientOptions: FileSystemAccessApiClientOptions 
  * ```
  */
 export class FileSystemAccessApiFsClient implements FsClient {
+  /**
+   * Set once `move()` has been rejected with `NotAllowedError`, so later renames
+   * go straight to the copy fallback instead of failing first every time.
+   * Shared by all instances, since it reflects what the browser supports.
+   * @internal
+   */
+  static moveNotAllowed = false
+
   private readonly textEncoder = new TextEncoder()
   private directoryHandlesCache = new Map<string, FileSystemDirectoryHandle>()
   private readonly options: FileSystemAccessApiClientOptions
@@ -274,10 +282,19 @@ export class FileSystemAccessApiFsClient implements FsClient {
 
     // Strategy 1: Native move() — zero-copy rename, supported in Chrome and Safari OPFS.
     // Always pass (directory, newName) form — Safari doesn't support the move(newName) shorthand.
-    if (typeof fileHandle.move === 'function') {
+    if (typeof fileHandle.move === 'function' && !FileSystemAccessApiFsClient.moveNotAllowed) {
       const newDir = oldFolder === newFolder ? oldDir : await this.getDirectoryByPath(newFolder)
-      await fileHandle.move(newDir, newName)
-      return
+      try {
+        await fileHandle.move(newDir, newName)
+        return
+      } catch (error) {
+        // Chromium 124 and older (including Android WebViews that can't be updated) expose move()
+        // but reject every call with NotAllowedError. Remember that and fall back to copying.
+        if (!(error instanceof DOMException && error.name === ErrorNames.NotAllowedError)) {
+          throw error
+        }
+        FileSystemAccessApiFsClient.moveNotAllowed = true
+      }
     }
 
     // Strategy 2: Streaming copy — read in chunks, write via stream. Never loads entire file.
