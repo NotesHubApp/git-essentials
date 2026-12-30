@@ -416,6 +416,12 @@ async function processPackfileStreaming({
   onProgress?: ProgressCallback
 }): Promise<string | undefined> {
   const { packfileSha, isEmpty, totalSize } = await writePackfileStream(packfile, writableStream)
+    .catch(async err => {
+      // Don't leave an incomplete packfile behind, or the file open
+      await writableStream.close().catch(() => {})
+      await fs.rm(tempPackPath).catch(() => {})
+      throw err
+    })
   await writableStream.close()
 
   if (packfileSha === '' || isEmpty) {

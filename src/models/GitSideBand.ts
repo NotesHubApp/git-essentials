@@ -31,9 +31,20 @@ export class GitSideBand {
     const packfile = new FIFO<Buffer>()
     const progress = new FIFO<Buffer>()
 
+    const fail = (error: unknown) => {
+      packetlines.destroy(error)
+      progress.end()
+      packfile.destroy(error)
+    }
+
     // TODO: Use a proper through stream?
     const nextBit = async function(): Promise<void> {
-      const line = await read()
+      let line: Buffer | true | null
+      try {
+        line = await read()
+      } catch (err) {
+        return fail(err)
+      }
       // Skip over flush packets
       if (line === null) return nextBit()
       // A made up convention to signal there's no more to read.
@@ -59,7 +70,7 @@ export class GitSideBand {
           // fatal error message just before stream aborts
           const error = line.slice(1)
           progress.write(error)
-          packfile.destroy(new Error(error.toString('utf8')))
+          fail(new Error(error.toString('utf8')))
           return
         }
         default: {

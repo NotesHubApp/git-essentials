@@ -53,6 +53,6 @@ export async function parseUploadPackResponse(stream: Uint8Array[] | AsyncIterab
       if (done) {
         resolve({ shallows, unshallows, acks, nak, packfile, progress })
       }
-    })
+    }).catch(reject)
   })
 }

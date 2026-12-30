@@ -81,19 +81,14 @@ export class GitPktLine {
     const reader = new StreamReader(stream)
 
     return async function read() {
-      try {
-        let lengthBuff = await reader.read(4)
-        if (lengthBuff == null) return true
-        const length = parseInt(lengthBuff.toString('utf8'), 16)
-        if (length === 0) return null
-        if (length === 1) return null // delim packets
-        const buffer = await reader.read(length - 4)
-        if (buffer == null || buffer.byteLength === 0) return true
-        return buffer
-      } catch (err) {
-        console.log('error', err)
-        return true
-      }
+      const lengthBuff = await reader.read(4)
+      if (lengthBuff == null) return true
+      const length = parseInt(lengthBuff.toString('utf8'), 16)
+      if (length === 0) return null
+      if (length === 1) return null // delim packets
+      const buffer = await reader.read(length - 4)
+      if (buffer == null || buffer.byteLength === 0) return true
+      return buffer
     }
   }
 }

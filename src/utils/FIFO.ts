@@ -1,11 +1,14 @@
-type IteratorResolve<T> = ((value: IteratorResult<T, undefined> | PromiseLike<IteratorResult<T, undefined>>) => void)
+type Waiting<T> = {
+  resolve: (value: IteratorResult<T, undefined>) => void
+  reject: (err: unknown) => void
+}
 
 /** @internal */
 export class FIFO<T> implements AsyncIterableIterator<T>, AsyncIterator<T, undefined> {
   private readonly _queue: T[]
   private _ended: boolean
-  private _waiting?: IteratorResolve<T> | null
-  private error?: Error
+  private _waiting?: Waiting<T> | null
+  private _failure?: { error: unknown }
 
   constructor() {
     this._queue = []
@@ -19,7 +22,7 @@ export class FIFO<T> implements AsyncIterableIterator<T>, AsyncIterator<T, undef
     }
 
     if (this._waiting) {
-      const resolve = this._waiting
+      const { resolve } = this._waiting
       this._waiting = null
       resolve({ value: chunk })
     } else {
@@ -30,20 +33,30 @@ export class FIFO<T> implements AsyncIterableIterator<T>, AsyncIterator<T, undef
   end() {
     this._ended = true
     if (this._waiting) {
-      const resolve = this._waiting
+      const { resolve } = this._waiting
       this._waiting = null
       resolve({ done: true, value: undefined })
     }
   }
 
-  destroy(err: Error) {
+  /** Ends with an error: the reader gets what was written before it, then the error. */
+  destroy(error: unknown) {
     this._ended = true
-    this.error = err
+    this._failure = { error }
+    if (this._waiting) {
+      const { reject } = this._waiting
+      this._waiting = null
+      reject(error)
+    }
   }
 
   async next(): Promise<IteratorResult<T, undefined>> {
     if (this._queue.length > 0) {
       return { done: false, value: this._queue.shift()! }
+    }
+
+    if (this._failure) {
+      throw this._failure.error
     }
 
     if (this._ended) {
@@ -56,8 +69,8 @@ export class FIFO<T> implements AsyncIterableIterator<T>, AsyncIterator<T, undef
       )
     }
 
-    return new Promise<IteratorResult<T, undefined>>(resolve => {
-      this._waiting = resolve
+    return new Promise<IteratorResult<T, undefined>>((resolve, reject) => {
+      this._waiting = { resolve, reject }
     })
   }
 
