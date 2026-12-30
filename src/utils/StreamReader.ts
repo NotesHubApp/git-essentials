@@ -135,7 +135,8 @@ export class StreamReader {
   }
 
   private async _init() {
-    this.buffer = await this._next()
+    // An empty stream has nothing to give
+    this.buffer = await this._next() ?? Buffer.alloc(0)
   }
 }
 
